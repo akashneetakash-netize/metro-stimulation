@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Chennai Metro Live — 3D Realtime Network Simulation</title>
+  <meta name="description" content="Interactive 3D isometric simulation of Chennai Metro (CMRL). Real-time train positions, passenger flows, trip planner and live ticker — powered by Three.js.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" tabindex="0"></canvas>
+
+    <div id="labels"></div>
+
+    <!-- HUD: top-left frosted glass panel -->
+    <header class="hud">
+      <div class="hud-top">
+        <h1>Chennai<br>Metro</h1>
+        <div class="clock">
+          <span class="live" id="liveTag"><i></i><span id="liveTxt">LIVE</span></span>
+          <b id="clock">--:--:--</b>
+        </div>
+      </div>
+
+      <div class="meter">
+        <div class="row">
+          <span class="lbl">Network load</span>
+          <b id="loadPct">0%</b>
+        </div>
+        <div class="bar"><i id="loadBar"></i></div>
+      </div>
+
+      <div class="stats">
+        <div><span class="lbl">Trains</span><b id="sTrains">0</b></div>
+        <div><span class="lbl">On board</span><b id="sOn">0</b></div>
+        <div><span class="lbl">Waiting</span><b id="sWait">0</b></div>
+        <div><span class="lbl">Riders today</span><b id="sDay">0</b></div>
+      </div>
+
+      <div class="chips">
+        <button class="chip" id="chipBlue" aria-pressed="true" title="Toggle Blue Line visibility">
+          <span class="ic" style="background:var(--blue)">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <rect x="2" y="1" width="8" height="8" rx="2" fill="#fff"/>
+              <rect x="3.3" y="2.5" width="5.4" height="2.4" rx=".6" fill="var(--blue)"/>
+              <path d="M3 11l1.5-2M9 11L7.5 9" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          Blue line <span class="n" id="nBlue">0</span>
+        </button>
+
+        <button class="chip" id="chipGreen" aria-pressed="true" title="Toggle Green Line visibility">
+          <span class="ic" style="background:var(--green)">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <rect x="2" y="1" width="8" height="8" rx="2" fill="#fff"/>
+              <rect x="3.3" y="2.5" width="5.4" height="2.4" rx=".6" fill="var(--green)"/>
+              <path d="M3 11l1.5-2M9 11L7.5 9" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          Green line <span class="n" id="nGreen">0</span>
+        </button>
+
+        <button class="chip" id="chipP2" aria-pressed="true" title="Toggle Phase 2 Corridors">
+          <span class="ic" style="background:#F08A24">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2 11V2h7M2 2l3 3M9 2v3" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          Phase 2 <span class="n">3</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Recenter button -->
+    <button id="recenterBtn" type="button" title="Recenter camera" aria-label="Recenter map">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8"/>
+        <line x1="12" y1="2" x2="12" y2="6"/>
+        <line x1="12" y1="18" x2="12" y2="22"/>
+        <line x1="2" y1="12" x2="6" y2="12"/>
+        <line x1="18" y1="12" x2="22" y2="12"/>
+      </svg>
+    </button>
+
+    <!-- Follow pill -->
+    <div id="follow" hidden>
+      <span class="t" id="followTxt"></span>
+      <button id="unfollow">Stop</button>
+    </div>
+
+    <!-- Right detail panel -->
+    <aside class="panel" id="panel">
+      <div class="tabs">
+        <button data-tab="network" aria-selected="true">Network</button>
+        <button data-tab="station" aria-selected="false">Station</button>
+        <button data-tab="trip" aria-selected="false">Trip</button>
+        <button data-tab="data" aria-selected="false">Data</button>
+      </div>
+      <div class="pbody" id="pbody"></div>
+    </aside>
+
+    <!-- Bottom dock -->
+    <div class="dock">
+      <div class="seg">
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="3" aria-pressed="false">3×</button>
+        <button data-speed="10" aria-pressed="false">10×</button>
+        <button data-speed="60" aria-pressed="false">60×</button>
+      </div>
+
+      <div class="ticker" id="ticker">
+        <span class="tm" id="tkTime">--:--</span>
+        <span class="msg" id="tkMsg">Watching platforms for the next door opening…</span>
+      </div>
+
+      <button class="btn ghost" id="syncBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        Sync now
+      </button>
+
+      <button class="btn more" id="moreBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+        </svg>
+        More
+      </button>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" hidden></div>
+
+    <!-- Hint -->
+    <p class="hint">Pan · Scroll to zoom · Right-drag to rotate</p>
+
+    <!-- Loading screen -->
+    <div class="loading" id="loading">Loading simulation…</div>
+  </div>
+
+  <!-- Three.js r147 from CDN with OrbitControls -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

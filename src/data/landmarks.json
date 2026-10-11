@@ -1,0 +1,64 @@
+{
+  "fullNames": {
+    "Chennai Central": "Puratchi Thalaivar Dr. M.G. Ramachandran Central",
+    "Alandur": "Arignar Anna Alandur",
+    "CMBT": "Puratchi Thalaivi Dr. J. Jayalalithaa CMBT",
+    "Chennai Airport": "Chennai International Airport"
+  },
+  "landmarks": [
+    {
+      "id": "central",
+      "name": "Central Railway Station",
+      "stationKey": "Chennai Central",
+      "lat": 13.0838,
+      "lon": 80.2772,
+      "category": "heritage",
+      "description": "Historic Victorian Gothic red-brick railway terminus designed by George Harding, featuring a prominent 136-ft clock tower and pointed turrets."
+    },
+    {
+      "id": "lighthouse",
+      "name": "Marina Lighthouse",
+      "stationKey": "High Court",
+      "lat": 13.0398,
+      "lon": 80.2815,
+      "category": "monument",
+      "description": "Famous 46-metre tall triangular tower on Marina Beach, active since 1977 with a bright revolving beacon visible up to 28 nautical miles."
+    },
+    {
+      "id": "annanagar_tower",
+      "name": "Anna Nagar Tower",
+      "stationKey": "Anna Nagar Tower",
+      "lat": 13.0855,
+      "lon": 80.2105,
+      "category": "park",
+      "description": "Iconic 135-ft 12-storey tower built in 1968 for the World Trade Fair with a spiral ramp offering panoramic views of Chennai."
+    },
+    {
+      "id": "airport_terminal",
+      "name": "Chennai International Airport Terminal",
+      "stationKey": "Chennai Airport",
+      "lat": 12.9818,
+      "lon": 80.1670,
+      "category": "transit",
+      "description": "Modern domestic and international terminals (T1, T2, T4) featuring vast green landscaping and seamless integrated metro connectivity."
+    }
+  ],
+  "parks": [
+    { "name": "Guindy National Park", "lat": 13.003, "lon": 80.232, "rx": 10, "rz": 9 },
+    { "name": "IIT Madras", "lat": 12.990, "lon": 80.234, "rx": 9, "rz": 7 },
+    { "name": "Theosophical Society", "lat": 13.010, "lon": 80.269, "rx": 4, "rz": 3.5 },
+    { "name": "Tower Park", "lat": 13.0875, "lon": 80.2105, "rx": 1.6, "rz": 1.6 },
+    { "name": "Semmozhi Poonga", "lat": 13.0505, "lon": 80.2510, "rx": 1.4, "rz": 1.2 }
+  ],
+  "labels": [
+    { "text": "Bay of Bengal", "lat": 13.06, "lon": 80.315, "type": "sea" },
+    { "text": "Marina Beach", "lat": 13.050, "lon": 80.2855, "type": "landmark" },
+    { "text": "Adyar River", "lat": 13.0155, "lon": 80.255, "type": "river" },
+    { "text": "Cooum River", "lat": 13.0745, "lon": 80.262, "type": "river" },
+    { "text": "Guindy National Park", "lat": 13.003, "lon": 80.232, "type": "park" },
+    { "text": "IIT Madras", "lat": 12.990, "lon": 80.234, "type": "park" },
+    { "text": "Chennai Airport · MAA", "lat": 12.992, "lon": 80.155, "type": "transit" },
+    { "text": "Central Railway Station", "lat": 13.0850, "lon": 80.2790, "type": "landmark" },
+    { "text": "Marina Lighthouse", "lat": 13.0405, "lon": 80.2832, "type": "landmark" }
+  ]
+}
