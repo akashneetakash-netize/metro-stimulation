@@ -76,6 +76,43 @@
         ['Alandur', 13.0040, 80.2010, 2.4],
         ['St. Thomas Mount', 12.9950, 80.1993, 1.6]
       ]
+    },
+    {
+      id: 'yellow',
+      name: 'Yellow Line',
+      code: 'Y',
+      color: '#E0A100', // deeper golden yellow for contrast against light ground #E9E8F0 and platform stripe #F2C94C
+      deckY: 2.6,
+      cap: 900, // estimate: Phase 2 driverless 3-car Alstom Metropolis capacity (visual model reuses shared CARS = 4)
+      // Operational Poonamallee Bypass – Vadapalani stretch (11 stations, opened 11 Oct 2026)
+      // Coordinates verified from Wikipedia / OpenStreetMap (Mapcarta); Vadapalani matches Green Line node.
+      // Station weights are estimates calibrated to the existing Blue/Green demand scale.
+      st: [
+        ['Poonamallee Bypass', 13.04800, 80.08180, 1.2],             // Wikipedia
+        ['Poonamallee Bus Stand', 13.05082, 80.09550, 1.4],          // Wikipedia
+        ['Poonamallee Government Hospital', 13.04978, 80.10218, 0.9], // Wikipedia
+        ['Karayanchavadi', 13.04673, 80.11071, 0.9],                 // OpenStreetMap / Mapcarta
+        ['Kumananchavadi', 13.04476, 80.11854, 0.9],                 // OpenStreetMap / Mapcarta
+        ['Kattupakkam', 13.04206, 80.12517, 0.9],                    // OpenStreetMap / Mapcarta
+        ['Iyyapanthangal', 13.03830, 80.13470, 1.2],                 // OpenStreetMap / Mapcarta
+        ['Thelliyaragaram', 13.03691, 80.14173, 0.8],                // Wikipedia
+        ['Porur Bypass', 13.03628, 80.15017, 1.1],                   // Wikipedia
+        ['Porur Junction', 13.03587, 80.15683, 1.6],                 // Wikipedia
+        ['Vadapalani', 13.05050, 80.21250, 1.8]                      // Matches existing Green Line node
+      ],
+      // Alignment waypoints along Arcot Road through the 6 under-construction intermediate stations
+      // (Alapakkam, Karambakkam, Valasaravakkam, Alwar Thirunagar, Virugambakkam South, Saligramam).
+      // Used strictly for curved track geometry & real hop distance; not rendered or counted as stops.
+      afterWaypoints: {
+        9: [
+          [13.03818, 80.16359], // Alapakkam (OSM/Mapcarta)
+          [13.03957, 80.17024], // Karambakkam (OSM/Mapcarta)
+          [13.04221, 80.18038], // Valasaravakkam (Wikipedia)
+          [13.04628, 80.18869], // Alwar Thirunagar (Wikipedia)
+          [13.04746, 80.19656], // Virugambakkam South / Avichi School (OSM/Mapcarta)
+          [13.04827, 80.20502]  // Saligramam (Wikipedia)
+        ]
+      }
     }
   ];
 
@@ -102,13 +139,11 @@
     },
     {
       name: 'Line 4',
-      color: '#F08A24',
-      span: 'Lighthouse – Poonamallee',
+      color: '#E0A100',
+      span: 'Vadapalani – Lighthouse',
       pts: [
         [13.0395, 80.2790], [13.036, 80.270], [13.033, 80.262], [13.034, 80.252],
-        [13.040, 80.240], [13.045, 80.232], [13.050, 80.224], [13.051, 80.212],
-        [13.048, 80.198], [13.042, 80.185], [13.040, 80.172], [13.036, 80.157],
-        [13.040, 80.135], [13.045, 80.112], [13.047, 80.095]
+        [13.040, 80.240], [13.045, 80.232], [13.050, 80.224], [13.0505, 80.2125]
       ]
     },
     {
@@ -273,6 +308,7 @@
 
   // ---------- world extents ----------
   const X0 = G(0, 80.075).x, X1 = G(0, 80.36).x, Z0 = G(13.23, 0).z, Z1 = G(12.80, 0).z;
+  const X0_CAM = G(0, 80.065).x; // extra westward camera pan margin beyond Poonamallee Bypass (80.0818) without altering city grid X0
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0 + 400, Z1 - Z0 + 400), mat('#E9E8F0'));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
@@ -326,7 +362,18 @@
 
   LINES.forEach((ln, li) => {
     ln.idx = li;
-    ln.path = buildPath(ln.st.map(s => [s[1], s[2]]), 12, 5);
+    if (ln.afterWaypoints) {
+      const coords = [], stIdx = [];
+      ln.st.forEach((s, si) => {
+        stIdx.push(coords.length);
+        coords.push([s[1], s[2]]);
+        if (ln.afterWaypoints[si]) ln.afterWaypoints[si].forEach(wp => coords.push(wp));
+      });
+      ln.path = buildPath(coords, 12, 5);
+      ln.path.D = stIdx.map(idx => ln.path.D[idx]);
+    } else {
+      ln.path = buildPath(ln.st.map(s => [s[1], s[2]]), 12, 5);
+    }
     ln.n = ln.st.length;
     ln.names = ln.st.map(s => s[0]);
     ln.w = ln.st.map(s => s[3]);
@@ -434,8 +481,13 @@
     }
   };
 
-  LINES.forEach(ln => ln.path.pts.forEach(p => mark(p.x, p.z, 1)));
-  STATIONS.forEach(S => mark(S.x, S.z, 2));
+  // Keep PRNG sequence identical to the original Blue+Green city by marking city `blocked`
+  // from Blue+Green+Rivers+original Phase 2 extents, then post-filtering buildings/trees
+  // that collide with Yellow Line track or stations.
+  LINES.slice(0, 2).forEach(ln => ln.path.pts.forEach(p => mark(p.x, p.z, 1)));
+  STATIONS.forEach(S => {
+    if (S.lines.some(l => l.li < 2)) mark(S.x, S.z, 2);
+  });
   riverPaths.forEach((p, i) => {
     const r = RIVERS[i].w > 1.5 ? 1 : 0;
     for (let d = 0; d < p.L; d += 1) {
@@ -450,6 +502,21 @@
       const s = pathAt(p, d);
       mark(s.x, s.z, 0);
     }
+  });
+  // Preserve original Line 4 Poonamallee–Vadapalani blocked marks for PRNG parity
+  const origL4West = buildPath([
+    [13.051, 80.212], [13.048, 80.198], [13.042, 80.185], [13.040, 80.172],
+    [13.036, 80.157], [13.040, 80.135], [13.045, 80.112], [13.047, 80.095]
+  ], 8, 0);
+  for (let d = 0; d < origL4West.L; d += 1.2) {
+    const s = pathAt(origL4West, d);
+    mark(s.x, s.z, 0);
+  }
+
+  const yellowBlocked = new Set();
+  LINES.slice(2).forEach(ln => {
+    ln.path.pts.forEach(p => mark(p.x, p.z, 1, yellowBlocked));
+    ln.frames.forEach(f => mark(f.x, f.z, 2, yellowBlocked));
   });
 
   const PARKS = [
@@ -550,9 +617,12 @@
     }
   }
 
+  const isYellowBlocked = (x, z) => yellowBlocked.has(ck(Math.round(x / CELL), Math.round(z / CELL)));
+  const bKeep = bList.filter(b => !isYellowBlocked(b[0], b[1]));
+
   {
-    const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat('#FFFFFF'), bList.length);
-    bList.forEach((b, i) => {
+    const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), mat('#FFFFFF'), bKeep.length);
+    bKeep.forEach((b, i) => {
       setInst(bm, i, b[0], 0, b[1], 0, b[2], b[3], b[4]);
       bm.setColorAt(i, b[5]);
     });
@@ -561,14 +631,15 @@
 
     const tg = new THREE.SphereGeometry(0.42, 10, 8).translate(0, 0.62, 0);
     const trk = new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6).translate(0, 0.15, 0);
-    const tm = new THREE.InstancedMesh(tg, mat('#FFFFFF'), tList.length);
-    const tt = new THREE.InstancedMesh(trk, mat('#BFAE9C'), tList.length);
     const TC = ['#7CC6A0', '#6DBB95', '#8ACFAA', '#76BFA0'].map(c => new THREE.Color(c));
+    const tColored = tList.map((t, i) => [t[0], t[1], t[2], TC[i % TC.length]]).filter(t => !isYellowBlocked(t[0], t[1]));
+    const tm = new THREE.InstancedMesh(tg, mat('#FFFFFF'), tColored.length);
+    const tt = new THREE.InstancedMesh(trk, mat('#BFAE9C'), tColored.length);
 
-    tList.forEach((t, i) => {
+    tColored.forEach((t, i) => {
       setInst(tm, i, t[0], 0, t[1], 0, t[2], t[2], t[2]);
       setInst(tt, i, t[0], 0, t[1], 0, t[2], t[2], t[2]);
-      tm.setColorAt(i, TC[i % TC.length]);
+      tm.setColorAt(i, t[3]);
     });
     tm.castShadow = true;
     tt.castShadow = true;
@@ -780,7 +851,7 @@
     waiting: null,
     dayEntries: 0,
     dayExits: 0,
-    serial: [0, 0]
+    serial: LINES.map(() => 0)
   };
 
   LINES.forEach(ln => {
@@ -832,7 +903,7 @@
     sim.t = t;
     sim.dayEntries = 0;
     sim.dayExits = 0;
-    sim.serial = [0, 0];
+    sim.serial = LINES.map(() => 0);
     sim.queues = LINES.map(() => [[], []]);
     sim.next = LINES.map(() => [SERVICE_START, SERVICE_START + 120]);
     sim.waiting = LINES.map(ln => ln.st.map(() => [0, 0]));
@@ -908,10 +979,13 @@
       let xfer = 0;
       if (S.lines.length > 1) {
         xfer = Math.round(off * 0.35);
-        const o = S.lines.find(l => l.li !== tr.li);
-        const ol = LINES[o.li];
-        sim.waiting[o.li][o.si][0] += xfer * ol.share[o.si][0];
-        sim.waiting[o.li][o.si][1] += xfer * ol.share[o.si][1];
+        const others = S.lines.filter(l => l.li !== tr.li);
+        const each = xfer / others.length;
+        for (const o of others) {
+          const ol = LINES[o.li];
+          sim.waiting[o.li][o.si][0] += each * ol.share[o.si][0];
+          sim.waiting[o.li][o.si][1] += each * ol.share[o.si][1];
+        }
       }
       S.exits += off - xfer;
       sim.dayExits += off - xfer;
@@ -919,7 +993,7 @@
     let on = 0;
     if (!last) {
       const w = sim.waiting[tr.li][s][di];
-      on = Math.min(Math.floor(w), CAP - tr.onboard);
+      on = Math.min(Math.floor(w), (ln.cap || CAP) - tr.onboard);
       sim.waiting[tr.li][s][di] -= on;
       tr.onboard += on;
     }
@@ -1061,6 +1135,7 @@
           [carBody, carStripe, carWin, carRoof].forEach(m => setInst(m, c, 0, -50, 0, 0, 0, 0, 0));
           for (let j = 0; j < 4; j++) setInst(doorLeaf, c * 4 + j, 0, -50, 0, 0, 0, 0, 0);
           for (let j = 0; j < 2; j++) setInst(doorGlow, c * 2 + j, 0, -50, 0, 0, 0, 0, 0);
+          if (k === 0 || k === CARS - 1) setInst(cab, tr.slot * 2 + (k ? 1 : 0), 0, -50, 0, 0, 0, 0, 0);
           continue;
         }
 
@@ -1332,7 +1407,10 @@
     b.className = 'slabel';
     b.type = 'button';
     const lines = S.lines.map(l => LINES[l.li]);
-    b.innerHTML = `<span class="dot ${lines.length > 1 ? 'two' : ''}" style="background:${lines.length > 1 ? '' : lines[0].color}"></span><span class="nm">${esc(S.name)}</span><span class="ct">0</span>`;
+    const dotBg = lines.length > 1
+      ? `linear-gradient(135deg, ${lines[0].color} 50%, ${lines[1].color} 50%)`
+      : lines[0].color;
+    b.innerHTML = `<span class="dot" style="background:${dotBg}"></span><span class="nm">${esc(S.name)}</span><span class="ct">0</span>`;
     b.onclick = () => selectStation(S.key);
     labelsEl.appendChild(b);
     S.el = b;
@@ -1520,6 +1598,8 @@
     return 50;
   }
 
+  const INTERCHANGES = [...STATIONS.values()].filter(S => S.lines.length > 1);
+
   function plan(fromKey, toKey) {
     if (fromKey === toKey) return null;
     const A = STATIONS.get(fromKey), B = STATIONS.get(toKey);
@@ -1534,24 +1614,47 @@
       km: Math.abs(LINES[li].path.D[b] - LINES[li].path.D[a]) / 10
     });
 
-    let best = null;
+    const queue = [];
+    const seen = new Map();
     for (const a of A.lines) {
-      for (const b of B.lines) {
-        if (a.li === b.li) {
-          const L = [legOf(a.li, a.si, b.si)];
-          const c = L[0].stops;
-          if (!best || c < best.c) best = { legs: L, c };
-          continue;
+      queue.push({ key: fromKey, li: a.li, si: a.si, legs: [], c: 0, km: 0, usedLines: new Set([a.li]) });
+      seen.set(`${fromKey}:${a.li}`, { c: 0, km: 0 });
+    }
+
+    let best = null;
+    const better = (c1, km1, c2, km2) => c1 < c2 || (c1 === c2 && km1 < km2 - 1e-9);
+    while (queue.length) {
+      queue.sort((u, v) => u.c - v.c || u.km - v.km);
+      const cur = queue.shift();
+      if (best && cur.c > best.c) break;
+
+      const bOnLine = B.lines.find(l => l.li === cur.li);
+      if (bOnLine && bOnLine.si !== cur.si) {
+        const L = legOf(cur.li, cur.si, bOnLine.si);
+        const c = cur.c + L.stops;
+        const km = cur.km + L.km;
+        if (!best || better(c, km, best.c, best.km)) {
+          best = { legs: [...cur.legs, L], c, km };
         }
-        for (const X of ['Chennai Central', 'Alandur']) {
-          const xs = STATIONS.get(X);
-          const xa = xs.lines.find(l => l.li === a.li), xb = xs.lines.find(l => l.li === b.li);
-          if (!xa || !xb) continue;
-          const L = [];
-          if (xa.si !== a.si) L.push(legOf(a.li, a.si, xa.si));
-          if (xb.si !== b.si) L.push(legOf(b.li, xb.si, b.si));
-          const c = L.reduce((s, l) => s + l.stops, 0) + 3;
-          if (!best || c < best.c) best = { legs: L, c };
+      }
+
+      for (const X of INTERCHANGES) {
+        if (X.key === cur.key) continue;
+        const xCur = X.lines.find(l => l.li === cur.li);
+        if (!xCur || xCur.si === cur.si) continue;
+        const L = legOf(cur.li, cur.si, xCur.si);
+        for (const xNext of X.lines) {
+          if (cur.usedLines.has(xNext.li)) continue;
+          const nc = cur.c + L.stops + 3;
+          const nkm = cur.km + L.km;
+          if (best && nc > best.c) continue;
+          const sk = `${X.key}:${xNext.li}`;
+          const prev = seen.get(sk);
+          if (prev && !better(nc, nkm, prev.c, prev.km)) continue;
+          seen.set(sk, { c: nc, km: nkm });
+          const usedLines = new Set(cur.usedLines);
+          usedLines.add(xNext.li);
+          queue.push({ key: X.key, li: xNext.li, si: xNext.si, legs: [...cur.legs, L], c: nc, km: nkm, usedLines });
         }
       }
     }
@@ -1649,7 +1752,8 @@
   function lineStats(li) {
     const tr = sim.trains.filter(t => t.li === li && t.state !== 'gone');
     const on = tr.reduce((s, t) => s + t.onboard, 0);
-    return { n: tr.length, on, load: tr.length ? on / (tr.length * CAP) : 0 };
+    const cap = LINES[li].cap || CAP;
+    return { n: tr.length, on, load: tr.length ? on / (tr.length * cap) : 0 };
   }
 
   function renderPanel(force) {
@@ -1685,9 +1789,12 @@
         return { S, w: S.lines.reduce((s, l) => s + sim.waiting[l.li][l.si][0] + sim.waiting[l.li][l.si][1], 0) };
       }).sort((a, b) => b.w - a.w).slice(0, 5);
 
-      h += `<div><span class="lbl">Busiest platforms</span><div class="list" style="margin-top:6px">${plats.map(p => `
-        <button data-st="${esc(p.S.key)}"><span class="sw" style="background:${p.S.lines.length > 1 ? 'linear-gradient(135deg,var(--blue) 50%,var(--green) 50%)' : LINES[p.S.lines[0].li].color}"></span><span class="mid">${esc(p.S.name)}</span><span class="rt">${fmt(p.w)} waiting</span></button>
-      `).join('')}</div></div>`;
+      h += `<div><span class="lbl">Busiest platforms</span><div class="list" style="margin-top:6px">${plats.map(p => {
+        const swBg = p.S.lines.length > 1
+          ? `linear-gradient(135deg,${LINES[p.S.lines[0].li].color} 50%,${LINES[p.S.lines[1].li].color} 50%)`
+          : LINES[p.S.lines[0].li].color;
+        return `<button data-st="${esc(p.S.key)}"><span class="sw" style="background:${swBg}"></span><span class="mid">${esc(p.S.name)}</span><span class="rt">${fmt(p.w)} waiting</span></button>`;
+      }).join('')}</div></div>`;
     } else if (tab === 'station') {
       if (!selKey) {
         h = `<div class="empty">Tap any station on the map to see its platforms, waiting passengers and the next trains.</div>`;
@@ -1701,7 +1808,7 @@
         </div>`;
         S.lines.forEach(l => {
           const ln = LINES[l.li];
-          h += `<div class="card"><div class="lhead"><span class="lname"><span class="sw" style="background:${ln.color}"></span>${esc(ln.name)}</span><span class="lbl">Platform level ${l.li === 0 ? '1' : '2'}</span></div>`;
+          h += `<div class="card"><div class="lhead"><span class="lname"><span class="sw" style="background:${ln.color}"></span>${esc(ln.name)}</span><span class="lbl">Platform level ${l.li + 1}</span></div>`;
           for (const dir of [1, -1]) {
             const di = dirIdx(dir);
             if ((dir > 0 && l.si === ln.n - 1) || (dir < 0 && l.si === 0)) continue;
@@ -1738,13 +1845,14 @@
         <p class="sub" style="margin:0">Fare uses CMRL's distance slabs (₹10 to ₹50). Times come from the simulation and change with crowding and the hour.</p>`;
       }
     } else if (tab === 'data') {
+      const totalPlats = LINES.reduce((s, l) => s + l.n, 0);
       h += `<div><h2>Where the numbers come from</h2></div>
       <ul class="src">
-        <li><span class="tag real">Real</span> <b>Stations and lines.</b> All 43 platforms on CMRL's Blue Line (Wimco Nagar Depot – Airport, 26 stations) and Green Line (Central – St. Thomas Mount, 17 stations), with interchanges at Central and Alandur. Positions are approximate.</li>
-        <li><span class="tag real">Real</span> <b>Operating pattern.</b> Service from 05:00 to 23:00 IST, 4-car trains, peak trains about every 6 minutes. The clock follows real Indian Standard Time.</li>
+        <li><span class="tag real">Real</span> <b>Stations and lines.</b> All ${totalPlats} platforms (${STATIONS.size} stations) on CMRL's Blue Line (Wimco Nagar Depot – Airport, ${LINES[0].n} stations), Green Line (Central – St. Thomas Mount, ${LINES[1].n} stations), and Yellow Line (Poonamallee Bypass – Vadapalani, ${LINES[2].n} stations), with interchanges at Central, Alandur and Vadapalani. Six Porur–Vadapalani intermediate stations still under construction are skipped along the curved corridor. Positions are approximate.</li>
+        <li><span class="tag real">Real</span> <b>Operating pattern.</b> Service modeled 05:00 to 23:00 IST with peak trains about every 6 minutes (Yellow Line uses 3-car capacity 900 as an estimate alongside 4-car Phase 1 sets). The clock follows real Indian Standard Time.</li>
         <li><span class="tag real">Real</span> <b>Fares.</b> CMRL distance slabs from ₹10 to ₹50.</li>
         <li><span class="tag model">Modeled</span> <b>Train positions, passengers, door events.</b> CMRL does not publish a public live feed of train positions or platform crowds, so these are simulated from the timetable pattern and a demand model tuned to roughly 3 lakh riders a day.</li>
-        <li><span class="tag model">Modeled</span> <b>Phase 2.</b> Lines 3, 4 and 5 are drawn as dashed construction corridors. The alignments are approximate.</li>
+        <li><span class="tag model">Modeled</span> <b>Phase 2.</b> Lines 3, 4 (Vadapalani – Lighthouse extension) and 5 are drawn as dashed construction corridors. The alignments are approximate.</li>
         <li><span class="tag model">Modeled</span> <b>City.</b> The buildings are generated. The coastline, Cooum and Adyar rivers, Guindy National Park, IIT Madras, the airport, Central station and the Marina lighthouse are placed at their real locations.</li>
       </ul>
       <p class="sub" style="margin:0">If you get an official or licensed live feed, it can replace the simulated train positions and counts. The map and animation stay the same.</p>`;
@@ -1814,6 +1922,7 @@
   };
   chipToggle('#chipBlue', lineGroups[0]);
   chipToggle('#chipGreen', lineGroups[1]);
+  chipToggle('#chipYellow', lineGroups[2]);
   chipToggle('#chipP2', p2Group);
 
   // Speed controls
@@ -1886,7 +1995,8 @@
     const on = run.reduce((s, t) => s + t.onboard, 0);
     let wait = 0;
     sim.waiting.forEach(l => l.forEach(d => wait += d[0] + d[1]));
-    const load = run.length ? on / (run.length * CAP) : 0;
+    const capSum = run.reduce((s, t) => s + (LINES[t.li].cap || CAP), 0);
+    const load = capSum ? on / capSum : 0;
 
     $('#sTrains').textContent = run.length;
     $('#sOn').textContent = fmt(on);
@@ -1896,6 +2006,7 @@
     $('#loadBar').style.width = (load * 100).toFixed(1) + '%';
     $('#nBlue').textContent = run.filter(t => t.li === 0).length;
     $('#nGreen').textContent = run.filter(t => t.li === 1).length;
+    if ($('#nYellow')) $('#nYellow').textContent = run.filter(t => t.li === 2).length;
 
     STATIONS.forEach(S => {
       if (S.ct) {
@@ -1964,7 +2075,7 @@
       }
     }
 
-    controls.target.x = clamp(controls.target.x, X0, X1);
+    controls.target.x = clamp(controls.target.x, X0_CAM, X1);
     controls.target.z = clamp(controls.target.z, Z0, Z1);
     controls.update();
 
